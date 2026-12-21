@@ -1,0 +1,7 @@
+__pycache__
+*.pyc
+data.json
+position.json
+serve.log
+nohup.out
+.git
