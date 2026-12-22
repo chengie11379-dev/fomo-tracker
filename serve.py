@@ -34,7 +34,8 @@ def run(cmd, timeout=60):
 
 def refresh_loop():
     while True:
-        run('scrape.py', timeout=90)     # 浏览器抓实时持仓 + 成交 + 转账
+        run('fetch.py', timeout=60)      # API 历史成交 + 币种分布
+        run('scrape.py', timeout=90)     # 浏览器抓实时持仓 + 转账
         time.sleep(15)       # 每 15 秒一轮
 
 if __name__ == '__main__':

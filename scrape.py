@@ -58,6 +58,10 @@ def parse(text):
             })
     d["positions"] = positions
     d["position"] = positions[0] if positions else {}
+    # 顶层字段（顶部卡片用）
+    if positions:
+        d["marginUsed"] = positions[0].get("margin")
+        d["funding"] = positions[0].get("funding")
 
     # ===== 转账（USDC Received/Sent）=====
     transfers = []
@@ -81,7 +85,7 @@ def main():
         for i in range(10):
             time.sleep(3)
             t = page.inner_text("body")
-            if "ACCOUNT VALUE" in t or "XYZ" in t or "账户价值" in t:
+            if "ACCOUNT VALUE" in t:
                 break
         text = page.inner_text("body")
         browser.close()
