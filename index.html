@@ -83,6 +83,9 @@ tr:hover td{background:var(--card2)}
   <div id="posDetail"></div>
   <div class="section-title">最近活动（开平仓）</div>
   <div id="activityBody"></div>
+  <div class="section-title">盈亏历史（平仓记录）</div>
+  <div id="pnlSummary"></div>
+  <div id="pnlBody"></div>
 </div>
 
 <div class="section" id="panel-fills">
@@ -193,6 +196,26 @@ async function loadPosition(){
           <div><span class="tag ${a.dir==='Long'?'long':'short'}">${a.dir}</span> <span class="coin">${a.coin}</span> <span class="muted">${a.action}</span></div>
           <div style="text-align:right"><div>$${a.value}</div><div class="muted" style="font-size:11px">${a.time}</div></div>
         </div>`).join('') || '<div class="muted">无最近活动</div>';
+    }
+    // 盈亏历史
+    const ps = p.pnl_summary || {};
+    const psEl = document.getElementById('pnlSummary');
+    if (psEl) {
+      const t = ps.total != null ? (ps.total >= 0 ? '+' : '') + '$' + Number(ps.total).toLocaleString() : '—';
+      psEl.innerHTML = '<div style="display:flex;gap:16px;margin-bottom:8px;font-size:13px">'
+        + '<span>累计盈亏 <b style="color:' + (ps.total >= 0 ? '#2dd4a7' : '#ff5c6c') + '">' + t + '</b></span>'
+        + '<span>胜率 <b>' + (ps.win_rate != null ? ps.win_rate + '%' : '—') + '</b></span>'
+        + '<span>盈 <b style="color:#2dd4a7">' + (ps.wins != null ? ps.wins : '—') + '</b> / 亏 <b style="color:#ff5c6c">' + (ps.losses != null ? ps.losses : '—') + '</b></span>'
+        + '</div>';
+    }
+    const ph = p.pnl_history || [];
+    const phEl = document.getElementById('pnlBody');
+    if (phEl) {
+      phEl.innerHTML = ph.map(x=>`
+        <div class="coin-row">
+          <div><span class="coin">${x.coin}</span> <span class="muted">${x.time}</span></div>
+          <div style="font-weight:600;color:${(x.pnl||0)>=0?'#2dd4a7':'#ff5c6c'}">${(x.pnl||0)>=0?'+':''}$${Number(x.pnl||0).toLocaleString()}</div>
+        </div>`).join('') || '<div class="muted">无平仓记录</div>';
     }
   }catch(e){}
 }

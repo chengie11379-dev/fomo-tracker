@@ -75,6 +75,22 @@ def parse(text):
         activities.append({"value": m.group(1), "coin": m.group(2), "dir": m.group(3), "action": m.group(4), "time": m.group(5), "detail": m.group(6)})
     d["activities"] = activities[:30]
 
+    # 盈亏历史（平仓记录，从 detail 里解析 •+$xx / •-$xx）
+    pnl_history = []
+    for a in activities:
+        if a["action"] == "Closed":
+            m = re.search(r"[•·]\s*([-+]?\$?[0-9,.]+)", a["detail"])
+            if m:
+                pnl_history.append({"coin": a["coin"], "time": a["time"], "pnl": to_num(m.group(1)), "detail": a["detail"]})
+    d["pnl_history"] = pnl_history
+    wins = [x for x in pnl_history if (x["pnl"] or 0) > 0]
+    d["pnl_summary"] = {
+        "total": round(sum(x["pnl"] or 0 for x in pnl_history), 2),
+        "wins": len(wins),
+        "losses": len(pnl_history) - len(wins),
+        "win_rate": round(len(wins) / len(pnl_history) * 100, 1) if pnl_history else 0,
+    }
+
     return d
 
 def main():
