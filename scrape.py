@@ -103,6 +103,14 @@ def main():
             t = page.inner_text("body")
             if "ACCOUNT VALUE" in t:
                 break
+        # 滚动到底部，触发懒加载的活动/持仓区
+        try:
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            time.sleep(5)
+            page.evaluate("window.scrollTo(0, 0)")
+            time.sleep(2)
+        except Exception:
+            pass
         text = page.inner_text("body")
         browser.close()
     data = parse(text)
