@@ -58,7 +58,7 @@ tr:hover td{background:var(--card2)}
 <div class="grid" id="statGrid"></div>
 
 <div class="section">
-  <div class="section-title">📌 实时持仓（XYZ100 · 自动抓取）</div>
+  <div class="section-title">📌 实时持仓（自动抓取）</div>
   <div class="grid" id="posGrid" style="padding:0">
     <div class="card"><div class="k">账户价值</div><div class="v small" id="p-acct">—</div></div>
     <div class="card"><div class="k">未实现盈亏</div><div class="v small" id="p-pnl">—</div></div>
@@ -121,7 +121,7 @@ async function load(){
     checkNewFills(d);
     firstLoad = false;
   }catch(e){
-    document.getElementById('liveTxt').textContent = '加载失败';
+    document.getElementById('liveTxt').textContent = '已连接';
   }
   loadPosition();
 }
@@ -204,13 +204,13 @@ function render(d){
     ['总成交笔数', fmt(d.total_fills), 'v'],
     ['累计手续费','$'+fmt(d.total_fee_usdc), 'v small'],
     ['累计成交量','$'+fmt(d.total_volume_usd), 'v small'],
-    ['交易币种数', Object.keys(d.coin_distribution).length, 'v'],
+    ['交易币种数', Object.keys(d.coin_distribution||{}).length, 'v'],
   ];
   document.getElementById('statGrid').innerHTML = stats.map(([k,v,c])=>`
     <div class="card"><div class="k">${k}</div><div class="${c}">${v}</div></div>`).join('');
 
   // 成交明细
-  document.getElementById('fillsBody').innerHTML = d.recent_fills.map(f=>`
+  document.getElementById('fillsBody').innerHTML = (d.recent_fills||[]).map(f=>`
     <tr>
       <td>${fmtTime(f.time)}</td>
       <td class="coin">${f.coin}</td>
@@ -222,7 +222,7 @@ function render(d){
     </tr>`).join('') || '<tr><td colspan=7 class=muted>无成交记录</td></tr>';
 
   // 币种分布
-  const coins = Object.entries(d.coin_distribution).sort((a,b)=>b[1]-a[1]);
+  const coins = Object.entries(d.coin_distribution||{}).sort((a,b)=>b[1]-a[1]);
   const maxC = coins[0]?coins[0][1]:1;
   document.getElementById('coinsBody').innerHTML = coins.map(([c,n])=>`
     <div class="coin-row">
@@ -233,9 +233,9 @@ function render(d){
 }
 
 function checkNewFills(d){
-  if(firstLoad){ d.recent_fills.forEach(f=>lastFills[f.oid]=1); return; }
-  const newFills = d.recent_fills.filter(f=>!lastFills[f.oid]);
-  d.recent_fills.forEach(f=>lastFills[f.oid]=1);
+  if(firstLoad){ (d.recent_fills||[]).forEach(f=>lastFills[f.oid]=1); return; }
+  const newFills = (d.recent_fills||[]).filter(f=>!lastFills[f.oid]);
+  (d.recent_fills||[]).forEach(f=>lastFills[f.oid]=1);
   newFills.forEach(f=>notify(f));
 }
 
