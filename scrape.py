@@ -13,6 +13,25 @@ def to_num(s):
     except:
         return None
 
+MONTHS = {"JAN":1,"FEB":2,"MAR":3,"APR":4,"MAY":5,"JUN":6,"JUL":7,"AUG":8,"SEP":9,"OCT":10,"NOV":11,"DEC":12}
+import datetime as _dt
+
+def parse_ts(s):
+    """'DEC 22 8:08AM'（UTC）→ epoch ms"""
+    m = re.match(r"([A-Z]{3}) (\d+) (\d+):(\d+)(AM|PM)", (s or "").strip())
+    if not m:
+        return None
+    mon, day, hh, mm, ap = m.groups()
+    hh = int(hh)
+    if ap == "PM" and hh != 12: hh += 12
+    if ap == "AM" and hh == 12: hh = 0
+    year = _dt.datetime.utcnow().year
+    try:
+        dt = _dt.datetime(year, MONTHS[mon], int(day), hh, int(mm), tzinfo=_dt.timezone.utc)
+        return int(dt.timestamp() * 1000)
+    except:
+        return None
+
 def parse(text):
     d = {"updated": int(time.time()*1000)}
     def g(label, key):
@@ -66,13 +85,13 @@ def parse(text):
     # ===== 转账（USDC Received/Sent）=====
     transfers = []
     for m in re.finditer(r"(USDC (?:Received|Sent))\n([A-Z]+ \d+ [\d:]+\w+)\nTX\n([0-9,.]+) USDC", text):
-        transfers.append({"type": m.group(1), "time": m.group(2), "amount": m.group(3)})
+        transfers.append({"type": m.group(1), "time": m.group(2), "ts": parse_ts(m.group(2)), "amount": m.group(3)})
     d["transfers"] = transfers[:20]
 
     # ===== 最近活动（开平仓，币种允许数字如 XYZ100）=====
     activities = []
     for m in re.finditer(r"\$?([0-9,.]+[KM]?)\s+([A-Z0-9]{2,8})\s+(Long|Short)\s+(Opened|Closed)\n([A-Z]+ \d+ [\d:]+\w+)\n([^\n]+)", text):
-        activities.append({"value": m.group(1), "coin": m.group(2), "dir": m.group(3), "action": m.group(4), "time": m.group(5), "detail": m.group(6)})
+        activities.append({"value": m.group(1), "coin": m.group(2), "dir": m.group(3), "action": m.group(4), "time": m.group(5), "ts": parse_ts(m.group(5)), "detail": m.group(6)})
     d["activities"] = activities[:30]
 
     # 盈亏历史（平仓记录，从 detail 里解析 •+$xx / •-$xx）
@@ -81,7 +100,8 @@ def parse(text):
         if a["action"] == "Closed":
             m = re.search(r"[•·]\s*([-+]?\$?[0-9,.]+)", a["detail"])
             if m:
-                pnl_history.append({"coin": a["coin"], "time": a["time"], "pnl": to_num(m.group(1)), "detail": a["detail"]})
+                pnl_history.append({"coin": a["coin"], "time": a["time"], "ts": a.get("ts"), "pnl": to_num(m.group(1)), "detail": a["detail"]})
+    pnl_history.sort(key=lambda x: x["ts"] or 0)
     d["pnl_history"] = pnl_history
     wins = [x for x in pnl_history if (x["pnl"] or 0) > 0]
     d["pnl_summary"] = {

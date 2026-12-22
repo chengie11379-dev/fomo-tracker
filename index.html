@@ -127,6 +127,10 @@ header{display:flex;align-items:center;gap:12px;padding:14px 0 20px}
 .tp-result{margin-left:12px;font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:600;font-size:13px}
 
 /* 盈亏汇总 + 面积图 */
+.range{display:flex;gap:6px;margin:10px 0 4px}
+.r-chip{font-size:11px;padding:5px 15px;border-radius:999px;cursor:pointer;color:var(--muted);background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);transition:all .3s cubic-bezier(.34,1.56,.64,1);user-select:none}
+.r-chip:hover{color:#cfd4e0}
+.r-chip.active{background:rgba(255,255,255,0.16);color:#fff;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,0.3),inset 0 1px 1px rgba(255,255,255,0.25)}
 .summary{display:flex;gap:26px;flex-wrap:wrap;margin-bottom:6px}
 .summary .item .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:22px;font-weight:700}
 .summary .item .l{font-size:11px;color:var(--muted)}
@@ -213,7 +217,13 @@ header{display:flex;align-items:center;gap:12px;padding:14px 0 20px}
       </div>
       <div class="panel" id="panel-pnl">
         <div class="k">盈亏历史</div>
-        <div class="summary" id="pnlSummary" style="margin-top:10px"></div>
+        <div class="range" id="pnlRange">
+          <span class="r-chip" data-r="1d">1天</span>
+          <span class="r-chip" data-r="7d">7天</span>
+          <span class="r-chip" data-r="30d">1月</span>
+          <span class="r-chip active" data-r="all">全部</span>
+        </div>
+        <div class="summary" id="pnlSummary"></div>
         <div class="chart-wrap" id="chartBox"></div>
         <div id="chartTip"></div>
         <div id="pnlBody"></div>
@@ -258,8 +268,20 @@ document.querySelectorAll('.seg-item').forEach(it=>{
   });
 });
 
+/* 盈亏时间筛选 */
+document.querySelectorAll('#pnlRange .r-chip').forEach(c=>{
+  c.addEventListener('click',()=>{
+    document.querySelectorAll('#pnlRange .r-chip').forEach(x=>x.classList.remove('active'));
+    c.classList.add('active');
+    pnlRange=c.dataset.r;
+    updatePnl();
+  });
+});
+
 function timeAgo(ms){const s=Math.floor((Date.now()-ms)/1000);if(s<60)return s+'秒前';if(s<3600)return Math.floor(s/60)+'分钟前';if(s<86400)return Math.floor(s/3600)+'小时前';return Math.floor(s/86400)+'天前';}
 function fmt(n,d){if(n==null||isNaN(n))return'—';return Number(n).toLocaleString(undefined,{maximumFractionDigits:d==null?2:d});}
+function fmtT(ts){if(!ts)return'—';return new Date(ts).toLocaleString('zh-HK',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});}
+let pnlData=[], pnlRange='all';
 
 /* Lucide 图标 */
 const IC={
@@ -277,7 +299,7 @@ function renderChart(hist){
   const box=$('chartBox');
   if(!box||!hist||hist.length<2){box.innerHTML='';return;}
   let cum=0;
-  const data=hist.map(h=>{cum+=h.pnl||0;return{t:h.time,pnl:h.pnl,cum:cum};});
+  const data=hist.map(h=>{cum+=h.pnl||0;return{t:h.time,ts:h.ts,pnl:h.pnl,cum:cum};});
   const W=620,H=110,P=6;
   const min=Math.min(0,...data.map(d=>d.cum));
   const max=Math.max(0,...data.map(d=>d.cum));
@@ -305,7 +327,7 @@ function renderChart(hist){
     const i=Math.max(0,Math.min(data.length-1,Math.round(fx/((W-2*P)/(data.length-1)))));
     const d=data[i];
     tip.style.display='block';
-    tip.innerHTML=d.t+'<br>单笔 '+(d.pnl>=0?'+':'')+'$'+fmt(d.pnl)+' · 累计 <b style="color:'+(d.cum>=0?'#00e676':'#ff5d73')+'">'+(d.cum>=0?'+':'')+'$'+fmt(d.cum)+'</b>';
+    tip.innerHTML=fmtT(d.ts)+'<br>单笔 '+(d.pnl>=0?'+':'')+'$'+fmt(d.pnl)+' · 累计 <b style="color:'+(d.cum>=0?'#00e676':'#ff5d73')+'">'+(d.cum>=0?'+':'')+'$'+fmt(d.cum)+'</b>';
     const tx=Math.min(Math.max(ev.clientX-rect.left-tip.offsetWidth/2,0),rect.width-tip.offsetWidth);
     tip.style.left=tx+'px';
     tip.style.top=Math.max(0,ev.clientY-rect.top-tip.offsetHeight-10)+'px';
@@ -373,24 +395,8 @@ async function loadPosition(){
     }
 
     /* —— 盈亏历史 —— */
-    const ps=p.pnl_summary||{};
-    const psEl=$('pnlSummary');
-    if(psEl){
-      const t=ps.total!=null?(ps.total>=0?'+':'')+'$'+fmt(ps.total):'—';
-      psEl.innerHTML='<div class="item"><div class="v grad-num" style="color:'+(ps.total>=0?'var(--up)':'var(--down)')+';-webkit-text-fill-color:'+(ps.total>=0?'var(--up)':'var(--down)')+'">'+t+'</div><div class="l">累计盈亏</div></div>'
-        +'<div class="item"><div class="v grad-num">'+(ps.win_rate!=null?ps.win_rate+'%':'—')+'</div><div class="l">胜率</div></div>'
-        +'<div class="item"><div class="v grad-num">'+ps.wins+'<span class="muted" style="font-size:13px;color:var(--muted)"> / </span><span style="color:var(--down);-webkit-text-fill-color:var(--down)">'+ps.losses+'</span></div><div class="l">盈 / 亏</div></div>';
-    }
-    const ph=p.pnl_history||[];
-    renderChart(ph);
-    const phEl=$('pnlBody');
-    if(phEl){
-      phEl.innerHTML=ph.map(x=>`
-        <div class="fl-row">
-          <div><span class="coin">${x.coin}</span> <span class="muted" style="font-size:11px">${x.time}</span></div>
-          <div class="num" style="font-weight:600;color:${(x.pnl||0)>=0?'var(--up)':'var(--down)'}">${(x.pnl||0)>=0?'+':''}$${fmt(x.pnl)}</div>
-        </div>`).join('')||'<div class="muted" style="padding:10px 4px">无平仓记录</div>';
-    }
+    pnlData=p.pnl_history||[];
+    updatePnl();
 
     /* —— 最近活动（时间轴） —— */
     const acts=p.activities||[];
@@ -404,7 +410,7 @@ async function loadPosition(){
         return '<div class="tl-item"><div class="badge '+cls+'">'+ic(icon)+'</div>'
           +'<div class="tl-body"><div class="t1">'+(isOpen?'开仓':'平仓')+' <span class="coin">'+a.coin+'</span> <span class="pill '+(isLong?'long':'short')+'" style="margin-left:4px">'+a.dir+'</span></div>'
           +'<div class="t2">'+a.detail+'</div></div>'
-          +'<div class="tl-val">$'+a.value+'<div class="muted" style="font-size:10px;font-weight:400">'+a.time+'</div></div>'
+          +'<div class="tl-val">$'+a.value+'<div class="muted" style="font-size:10px;font-weight:400">'+fmtT(a.ts)+'</div></div>'
           +'</div>';
       }).join('')||'<div class="muted" style="padding:10px 4px">无最近活动</div>';
     }
@@ -417,7 +423,7 @@ async function loadPosition(){
         const isIn=t.type.indexOf('Received')>=0;
         return '<div class="tl-item"><div class="badge '+(isIn?'in':'out')+'">'+ic(isIn?IC.dnL:IC.upR)+'</div>'
           +'<div class="tl-body"><div class="t1">'+(isIn?'入金':'出金')+'</div>'
-          +'<div class="t2">'+t.time+'</div>'
+          +'<div class="t2">'+fmtT(t.ts)+'</div>'
           +'<span class="chip" data-copy="'+WALLET+'" onclick="copyChip(event)" style="margin-top:5px">'+ic(IC.copy)+' 复制地址</span></div>'
           +'<div class="tl-val" style="color:'+(isIn?'var(--up)':'var(--amber)')+'">'+(isIn?'+':'−')+t.amount+'<div class="muted" style="font-size:10px;font-weight:400">USDC</div></div>'
           +'</div>';
@@ -427,6 +433,33 @@ async function loadPosition(){
     $('liveTxt').textContent='实时 · '+timeAgo(p.updated);
     if(firstLoad){firstLoad=false;setTimeout(()=>{$('loader').classList.add('done');$('wrap').classList.add('ready');},250);}
   }catch(e){$('liveTxt').textContent='连接中';}
+}
+
+/* 盈亏筛选 + 重绘 */
+function updatePnl(){
+  const days={all:Infinity,'1d':1,'7d':7,'30d':30};
+  const cutoff=Date.now()-(days[pnlRange]||Infinity)*86400000;
+  const filtered=pnlData.filter(x=>(x.ts||0)>=cutoff);
+  const total=filtered.reduce((s,x)=>s+(x.pnl||0),0);
+  const wins=filtered.filter(x=>(x.pnl||0)>0).length;
+  const losses=filtered.length-wins;
+  const wr=filtered.length?Math.round(wins/filtered.length*1000)/10:0;
+  const psEl=$('pnlSummary');
+  if(psEl){
+    const t=filtered.length?(total>=0?'+':'')+'$'+fmt(total):'—';
+    psEl.innerHTML='<div class="item"><div class="v grad-num" style="color:'+(total>=0?'var(--up)':'var(--down)')+';-webkit-text-fill-color:'+(total>=0?'var(--up)':'var(--down)')+'">'+t+'</div><div class="l">累计盈亏</div></div>'
+      +'<div class="item"><div class="v grad-num">'+(filtered.length?wr+'%':'—')+'</div><div class="l">胜率</div></div>'
+      +'<div class="item"><div class="v grad-num">'+wins+'<span class="muted" style="font-size:13px;color:var(--muted)"> / </span><span style="color:var(--down);-webkit-text-fill-color:var(--down)">'+losses+'</span></div><div class="l">盈 / 亏</div></div>';
+  }
+  renderChart(filtered);
+  const phEl=$('pnlBody');
+  if(phEl){
+    phEl.innerHTML=filtered.map(x=>`
+      <div class="fl-row">
+        <div><span class="coin">${x.coin}</span> <span class="muted" style="font-size:11px">${fmtT(x.ts)}</span></div>
+        <div class="num" style="font-weight:600;color:${(x.pnl||0)>=0?'var(--up)':'var(--down)'}">${(x.pnl||0)>=0?'+':''}$${fmt(x.pnl)}</div>
+      </div>`).join('')||'<div class="muted" style="padding:10px 4px">该时间段无平仓记录</div>';
+  }
 }
 
 function calcTP(input,entry,size,margin){
