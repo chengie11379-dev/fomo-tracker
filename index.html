@@ -188,7 +188,7 @@ header{display:flex;align-items:center;gap:12px;padding:14px 0 20px}
       <div class="k">账户价值 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7h-4a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H9"/><path d="M12 3v2M12 19v2"/></svg></div>
       <div>
         <div class="big grad-num" id="p-acct">—</div>
-        <div class="sub"><span id="p-pnl" class="num">—</span><span class="muted" id="p-mar"></span></div>
+        <div class="sub"><span id="p-pnl" class="num">—</span><span class="muted" id="p-mar"></span><span class="muted" id="p-equity"></span></div>
       </div>
     </div>
 
@@ -198,6 +198,17 @@ header{display:flex;align-items:center;gap:12px;padding:14px 0 20px}
         <div class="stat-row"><span class="l">账户杠杆</span><span class="r" id="p-lev">—</span></div>
         <div class="stat-row"><span class="l">保证金使用率</span><span class="r" id="p-mar2">—</span></div>
         <div class="stat-row"><span class="l">强平价</span><span class="r" id="p-liq">—</span></div>
+      </div>
+      <div class="glass">
+        <div class="k">表现概况 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></div>
+        <div class="stat-row"><span class="l">胜率</span><span class="r" id="p-winrate">—</span></div>
+        <div class="stat-row"><span class="l">最大回撤</span><span class="r" id="p-dd">—</span></div>
+        <div class="stat-row"><span class="l">夏普比</span><span class="r" id="p-sharpe">—</span></div>
+        <div class="stat-row"><span class="l">SORTINO</span><span class="r" id="p-sortino">—</span></div>
+        <div class="stat-row"><span class="l">最长连胜</span><span class="r" id="p-streak">—</span></div>
+        <div class="stat-row"><span class="l">交易风格</span><span class="r" id="p-style">—</span></div>
+        <div class="stat-row"><span class="l">平均持仓时长</span><span class="r" id="p-avgdur">—</span></div>
+        <div class="stat-row"><span class="l">累计盈亏</span><span class="r" id="p-allpnl">—</span></div>
       </div>
     </div>
 
@@ -360,9 +371,21 @@ async function loadPosition(){
     const pnlEl=$('p-pnl');
     if(pnl!=null){pnlEl.textContent=(pnl>=0?'+':'')+'$'+fmt(pnl);pnlEl.style.color=pnl>=0?'var(--up)':'var(--down)';}else pnlEl.textContent='—';
     set('p-mar','保证金使用率 '+(p.marginUsedPct!=null?p.marginUsedPct+'%':''),'');
+    set('p-equity',p.equityPerps!=null?'账户权益 $'+fmt(p.equityPerps):'');
     set('p-lev',p.leverage!=null?p.leverage+'×':null);
     set('p-mar2',p.marginUsedPct!=null?p.marginUsedPct+'%':null);
     set('p-liq',p.liquidationPrice!=null?'$'+fmt(p.liquidationPrice):null);
+    // 表现概况
+    set('p-winrate',p.winRate!=null?p.winRate+'%':null);
+    set('p-dd',p.drawdown!=null?p.drawdown+'%':null);
+    set('p-sharpe',p.sharpe!=null?p.sharpe:null);
+    set('p-sortino',p.sortino!=null?p.sortino:null);
+    set('p-streak',p.winStreak||null);
+    set('p-style',p.tradingStyle||null);
+    set('p-avgdur',p.avgDuration||null);
+    const allpnl=p.allTimePnl;
+    const apEl=$('p-allpnl');
+    if(allpnl!=null){apEl.textContent='$'+fmt(allpnl);apEl.style.color=allpnl>=0?'var(--up)':'var(--down)';}
 
     /* —— 持仓明细 —— */
     const poss=p.positions||(p.position&&p.position.asset?[p.position]:[]);
@@ -439,7 +462,7 @@ async function loadPosition(){
 function updatePnl(){
   const days={all:Infinity,'1d':1,'7d':7,'30d':30};
   const cutoff=Date.now()-(days[pnlRange]||Infinity)*86400000;
-  const filtered=pnlData.filter(x=>(x.ts||0)>=cutoff);
+  const filtered=pnlData.filter(x=>(x.ts||0)>=cutoff).slice(-120); // 最多显示最近120笔
   const total=filtered.reduce((s,x)=>s+(x.pnl||0),0);
   const wins=filtered.filter(x=>(x.pnl||0)>0).length;
   const losses=filtered.length-wins;

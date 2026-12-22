@@ -1,10 +1,34 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """用 Playwright 打开 HyperDash 页面，抓取实时持仓+转账+活动 → position.json"""
-import json, time, re
+import json, time, re, requests, warnings
+warnings.filterwarnings("ignore")
 from playwright.sync_api import sync_playwright
 
 URL = "https://hyperdash.com/address/0xCCB6e9d009D8BaCC78Eac93206d3d5556b09Cadf"
+ADDR = "0xccb6e9d009d8bacc78eac93206d3d5556b09cadf"
+
+def get_full_pnl(addr):
+    """从 Hyperliquid 主网 userFills 提取完整平仓盈亏历史"""
+    try:
+        r = requests.post("https://api.hyperliquid.xyz/info", json={"type":"userFills","user":addr}, timeout=25, verify=False)
+        fills = r.json()
+        if not isinstance(fills, list):
+            return []
+        closed = []
+        for f in fills:
+            cp = float(f.get("closedPnl") or 0)
+            if cp != 0:
+                closed.append({
+                    "coin": f.get("coin"),
+                    "ts": int(f.get("time") or 0),
+                    "pnl": round(cp, 2),
+                    "detail": (f.get("dir") or "") + " @ " + (f.get("px") or ""),
+                })
+        closed.sort(key=lambda x: x["ts"])
+        return closed
+    except Exception:
+        return []
 
 def to_num(s):
     s = s.replace("$", "").replace(",", "").replace("K", "000").replace("M", "000000").replace("×", "").strip()
@@ -54,6 +78,33 @@ def parse(text):
     m = re.search(r"([0-9.]+)%\s*\nWin Rate", text)
     if m:
         d["winRate"] = to_num(m.group(1))
+
+    # 账户权益（永续/现货/质押）
+    def g_sec(label):
+        m = re.search(re.escape(label) + r"\s*\n\s*\$?([0-9,]+(?:\.[0-9]+)?)", text)
+        return to_num(m.group(1)) if m else None
+    d["equityPerps"] = g_sec("PERPS")
+    d["equitySpot"] = g_sec("SPOT")
+    d["equityStaked"] = g_sec("STAKED")
+
+    # 执行概况 + 表现
+    def g_text(label, key):
+        m = re.search(re.escape(label) + r"\s*\n\s*([^\n]+)", text)
+        if m:
+            d[key] = m.group(1).strip()
+    def g_signed(label, key):
+        m = re.search(re.escape(label) + r"\s*\n\s*([-+]?[0-9.]+)", text)
+        if m:
+            d[key] = to_num(m.group(1))
+    g_text("LONGEST WIN STREAK", "winStreak")
+    g_text("TRADING STYLE", "tradingStyle")
+    g_text("AVG TRADE DURATION", "avgDuration")
+    g_text("MEDIAN TRADE DURATION", "medDuration")
+    g_text("PNL COHORT", "pnlCohort")
+    g_text("SIZE COHORT", "sizeCohort")
+    g_signed("DRAWDOWN", "drawdown")
+    g_signed("SHARPE", "sharpe")
+    g_signed("SORTINO", "sortino")
 
     # ===== 持仓明细：数据在 ASSET...FUNDING 表头之后 =====
     positions = []
@@ -134,9 +185,20 @@ def main():
         text = page.inner_text("body")
         browser.close()
     data = parse(text)
+    # 完整盈亏历史：优先用链上 API（覆盖最近30条活动的不完整数据）
+    full = get_full_pnl(ADDR)
+    if full:
+        data["pnl_history"] = full
+        wins = [x for x in full if (x["pnl"] or 0) > 0]
+        data["pnl_summary"] = {
+            "total": round(sum(x["pnl"] or 0 for x in full), 2),
+            "wins": len(wins),
+            "losses": len(full) - len(wins),
+            "win_rate": round(len(wins) / len(full) * 100, 1) if full else 0,
+        }
     with open("position.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
-    print("持仓:", len(data.get("positions", [])), "转账:", len(data.get("transfers", [])), "活动:", len(data.get("activities", [])))
+    print("持仓:", len(data.get("positions", [])), "转账:", len(data.get("transfers", [])), "活动:", len(data.get("activities", [])), "完整盈亏笔数:", len(data.get("pnl_history", [])))
 
 if __name__ == "__main__":
     main()
